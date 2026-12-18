@@ -84,6 +84,13 @@ jobs:
           cat macos_build_settings.json
           git diff .
 
+      - name: Patch ONNX floating-point formatting for older macOS
+        shell: bash
+        run: |
+          # The checkout above is microsoft/onnxruntime. Fetch this small
+          # patcher from this repository, then update ONNX after configuration.
+          curl -fsSL https://raw.githubusercontent.com/csukuangfj/onnxruntime-libs/release-v1.32.0/.github/scripts/patch_onnx_printer.py | python3
+
       - name: Build onnxruntime ${{ env.ONNXRUNTIME_VERSION }} for macOS
         shell: bash
         run: |
