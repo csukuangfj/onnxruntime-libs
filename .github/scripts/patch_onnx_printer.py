@@ -1,6 +1,5 @@
 from pathlib import Path
 import glob
-import re
 
 path = Path("tools/ci_build/build.py")
 content = path.read_text()
@@ -34,22 +33,17 @@ void PrintNumber(std::ostream& os, T value) {
 }'''
 patch = r'''    if args.build:
         import glob
-        import re
         from pathlib import Path
-        pattern = re.compile(
-            r"// Format numbers with std\.to_chars: locale-independent and, for floating\n"
-            r"// point, the shortest form that round-trips through the parser\.\n"
-            r"template <typename T>\nvoid PrintNumber\(std::ostream& os, T value\) \{.*\n\}\n\n(?=bool )",
-            re.DOTALL,
-        )
         for printer in glob.glob(os.path.join(build_dir, "**", "_deps/onnx-src/onnx/defs/printer.cc"), recursive=True):
             source = Path(printer).read_text()
             for include in ("#include <limits>\\n", "#include <locale>\\n", "#include <sstream>\\n"):
                 if include not in source:
                     source = source.replace("#include <iomanip>\\n", "#include <iomanip>\\n" + include, 1)
-            source, count = pattern.subn(lambda match: REPLACEMENT + "\n\n", source, count=1)
-            if count != 1:
+            start = source.find("template <typename T>\nvoid PrintNumber")
+            end = source.find("\n\nbool IsValidIdentifier", start)
+            if start < 0 or end < 0:
                 raise SystemExit(f"could not patch fetched ONNX printer: {printer}")
+            source = source[:start] + REPLACEMENT + source[end:]
             Path(printer).write_text(source)
             print(f"Patched fetched ONNX printer: {printer}")
 
