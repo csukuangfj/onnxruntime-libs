@@ -51,6 +51,7 @@ jobs:
         if: steps.cache-build-result.outputs.cache-hit != 'true'
         shell: bash
         run: |
+          choco install unzip -y --no-progress
           python3 -m pip install cmake
           cmake --version
           cmake --help
