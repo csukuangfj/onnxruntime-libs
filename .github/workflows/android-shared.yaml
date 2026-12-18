@@ -31,13 +31,13 @@ jobs:
         config: [Release]
 
     steps:
-      # The hosted runner may default to a newer JDK than Gradle 8.7 supports
-      # (Java class-file version 69). Pin the Android/Gradle build to JDK 21.
-      - name: Set up Java 21
+      # The Android Gradle Plugin used by ONNX Runtime 1.32 supports JDK 17.
+      # Pin it so hosted-runner JDK changes do not break the Gradle build.
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
 
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
