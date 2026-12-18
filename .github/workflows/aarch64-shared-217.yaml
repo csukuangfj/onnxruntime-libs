@@ -3,12 +3,13 @@ name: aarch64-shared-217
 on:
   push:
     branches:
-      - release-v1.31.0
+      - release-v1.32.0
   workflow_dispatch:
     inputs:
       version:
-        description: "Version information (e.g., 1.31.0)"
+        description: "Version information (e.g., 1.32.0)"
         required: true
+        default: "1.32.0"
 
 permissions:
   contents: write
@@ -16,7 +17,7 @@ permissions:
 env:
   ONNXRUNTIME_VERSION:
     |- # Enter release tag name or version name in workflow_dispatch. Appropriate version if not specified
-    ${{ github.event.release.tag_name || github.event.inputs.version || '1.31.0' }}
+    ${{ github.event.release.tag_name || github.event.inputs.version || '1.32.0' }}
 
 jobs:
   aarch64-shared-217:
@@ -137,8 +138,12 @@ jobs:
 
 
               # -static-libstdc++ so the .so carries its own libstdc++ (no
-              # GLIBCXX requirement on the target). The old ABI is asked for
-              # explicitly; the C++11 ABI relies on the toolchain default.
+              # GLIBCXX requirement on the target). Use the toolchain default
+              # ABI internally; callers use the shared library C API.
+              # Report the actual ABI selected by this image, rather than infer it
+              # from the glibc version or GCC version.
+              g++ -dM -E -x c++ -include string /dev/null | grep "^#define _GLIBCXX_USE_CXX11_ABI "
+
               python3 tools/ci_build/build.py \
                 --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF \
                 --cmake_extra_defines CMAKE_CXX_FLAGS="-static-libstdc++ -static-libgcc" \
