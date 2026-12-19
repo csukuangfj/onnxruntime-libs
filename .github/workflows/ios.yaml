@@ -3,12 +3,13 @@ name: ios
 on:
   push:
     branches:
-      - fix-macos-2
+      - release-v1.32.0-2
   workflow_dispatch:
     inputs:
       version:
-        description: "Version information (e.g., 1.30.0)"
+        description: "Version information (e.g., 1.32.0)"
         required: true
+        default: "1.32.0"
 
 permissions:
   contents: write
@@ -16,7 +17,7 @@ permissions:
 env:
   ONNXRUNTIME_VERSION:
     |- # Enter release tag name or version name in workflow_dispatch. Appropriate version if not specified
-    ${{ github.event.release.tag_name || github.event.inputs.version || '1.30.0' }}
+    ${{ github.event.release.tag_name || github.event.inputs.version || '1.32.0' }}
 
 jobs:
   ios:
@@ -51,7 +52,10 @@ jobs:
       - name: Patch 1
         shell: bash
         run: |
-          jq '.build_params.base += ["--cmake_extra_defines=CMAKE_POLICY_VERSION_MINIMUM=3.5"]' \
+          # --no_telemetry drops the 1DS telemetry SDK from the build. That SDK
+          # is the only reason the static xcframework used to need -lz -lsqlite3
+          # on the consumer side (_deflate / _sqlite3_*).
+          jq '.build_params.base += ["--no_telemetry", "--cmake_extra_defines=CMAKE_POLICY_VERSION_MINIMUM=3.5"]' \
             tools/ci_build/github/apple/default_full_ios_framework_build_settings.json > output.json
 
           mv output.json tools/ci_build/github/apple/default_full_ios_framework_build_settings.json

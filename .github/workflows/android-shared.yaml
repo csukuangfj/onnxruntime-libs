@@ -3,12 +3,13 @@ name: android-shared
 on:
   push:
     branches:
-      - fix-macos-2
+      - release-v1.32.0
   workflow_dispatch:
     inputs:
       version:
-        description: "Version information (e.g., 1.30.0)"
+        description: "Version information (e.g., 1.32.0)"
         required: true
+        default: "1.32.0"
 
 permissions:
   contents: write
@@ -16,7 +17,7 @@ permissions:
 env:
   ONNXRUNTIME_VERSION:
     |- # Enter release tag name or version name in workflow_dispatch. Appropriate version if not specified
-    ${{ github.event.release.tag_name || github.event.inputs.version || '1.30.0' }}
+    ${{ github.event.release.tag_name || github.event.inputs.version || '1.32.0' }}
 
 jobs:
   build:
@@ -30,6 +31,14 @@ jobs:
         config: [Release]
 
     steps:
+      # The Android Gradle Plugin used by ONNX Runtime 1.32 supports JDK 17.
+      # Pin it so hosted-runner JDK changes do not break the Gradle build.
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
@@ -169,21 +178,22 @@ jobs:
       - name: Download android onnxruntime lib
         shell: bash
         run: |
+          set -euo pipefail
           version=${{ env.ONNXRUNTIME_VERSION }}
           d=onnxruntime-android-$version
-          wget -q https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$version/$d.aar || \
-          wget -q https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.26.0/onnxruntime-android-1.26.0.aar
-          ls -lh *.aar
-
-          if [ -f onnxruntime-android-1.26.0.aar ]; then
-            mv -v onnxruntime-android-1.26.0.aar $d.aar
+          aar=$PWD/$d.aar
+          if ! curl --fail --location --retry 3 --output "$aar" \
+            "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$version/$d.aar"; then
+            curl --fail --location --retry 3 --output "$aar" \
+              "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.26.0/onnxruntime-android-1.26.0.aar"
           fi
+          test -s "$aar"
+          unzip -t "$aar"
 
-          ls -lh *.aar
-
-          mkdir $d
-          pushd $d
-          unzip ../$d.aar
+          mkdir -p "$d"
+          unzip -q "$aar" -d "$d"
+          rm -f "$aar"
+          cd "$d"
           ls -lh
 
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
@@ -195,13 +205,12 @@ jobs:
             ls -l ./jni/$abi/
           done
 
-          zip -r ../${d}.zip ./
-
-          popd
+          cd ..
+          rm -f "$d.zip"
+          zip -q -r "$d.zip" "$d"
 
           ls -lh
-
-          unzip -l ./${d}.zip
+          unzip -t "$d.zip"
 
       - name: Upload v${{ env.ONNXRUNTIME_VERSION }}
         uses: svenstaro/upload-release-action@v2

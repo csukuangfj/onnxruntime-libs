@@ -3,12 +3,13 @@ name: macos-shared
 on:
   push:
     branches:
-      - fix-macos-2
+      - release-v1.32.0
   workflow_dispatch:
     inputs:
       version:
-        description: "Version information (e.g., 1.30.0)"
+        description: "Version information (e.g., 1.32.0)"
         required: true
+        default: "1.32.0"
 
 permissions:
   contents: write
@@ -16,7 +17,7 @@ permissions:
 env:
   ONNXRUNTIME_VERSION:
     |- # Enter release tag name or version name in workflow_dispatch. Appropriate version if not specified
-    ${{ github.event.release.tag_name || github.event.inputs.version || '1.30.0' }}
+    ${{ github.event.release.tag_name || github.event.inputs.version || '1.32.0' }}
 
 jobs:
   macos-shared:
@@ -43,6 +44,7 @@ jobs:
           key: onnxruntime-osx-${{ matrix.arch }}-${{ env.ONNXRUNTIME_VERSION }}-cache-v1
 
       - name: ccache
+        if: matrix.os != 'macos-15-intel'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ matrix.os }}-${{ matrix.arch }}
@@ -64,12 +66,22 @@ jobs:
           brew install tree
           tree --version
 
+      - name: Patch ONNX floating-point formatting for older macOS
+        if: steps.cache-build-result.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          # The checkout above is microsoft/onnxruntime. Fetch this small
+          # patcher from this repository, then update ONNX after configuration.
+          curl -fsSL https://raw.githubusercontent.com/csukuangfj/onnxruntime-libs/release-v1.32.0/.github/scripts/patch_onnx_printer.py | python3
+
       - name: Build onnxruntime ${{ env.ONNXRUNTIME_VERSION }} for macOS ${{ matrix.arch }}
         if: steps.cache-build-result.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          export CMAKE_CXX_COMPILER_LAUNCHER=ccache
-          export PATH="/usr/lib/ccache:/usr/local/opt/ccache/libexec:$PATH"
+          if [[ "${{ matrix.os }}" != "macos-15-intel" ]]; then
+            export CMAKE_CXX_COMPILER_LAUNCHER=ccache
+            export PATH="/usr/lib/ccache:/usr/local/opt/ccache/libexec:$PATH"
+          fi
           cmake --version
 
           extra_opt=""

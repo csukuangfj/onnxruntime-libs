@@ -1,0 +1,319 @@
+name: aarch64-shared-224
+
+on:
+  push:
+    branches:
+      - release-v1.32.0-2
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version information (e.g., 1.32.0)"
+        required: true
+        default: "1.32.0"
+
+permissions:
+  contents: write
+
+env:
+  ONNXRUNTIME_VERSION:
+    |- # Enter release tag name or version name in workflow_dispatch. Appropriate version if not specified
+    ${{ github.event.release.tag_name || github.event.inputs.version || '1.32.0' }}
+
+jobs:
+  aarch64-shared-224:
+    name: ${{ matrix.config }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04-arm]
+        arch: [aarch64]
+        config: ['Debug', 'MinSizeRel', 'Release', 'RelWithDebInfo']
+        # config: ['MinSizeRel', 'Release']
+        # config: ['Release']
+
+    steps:
+      - name: Cache build result for ${{ env.ONNXRUNTIME_VERSION }}
+        id: cache-build-result
+        uses: actions/cache@v4
+        with:
+          path: onnxruntime-linux-${{ matrix.arch }}-glibc2_24-${{ matrix.config }}-${{ env.ONNXRUNTIME_VERSION }}
+          key: onnxruntime-linux-${{ matrix.arch }}-glibc2_24-${{ matrix.config }}-${{ env.ONNXRUNTIME_VERSION }}-cache-v1
+
+      - name: Checkout v${{ env.ONNXRUNTIME_VERSION }}
+        if: steps.cache-build-result.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: microsoft/onnxruntime
+          submodules: true
+          ref: v${{ env.ONNXRUNTIME_VERSION }}
+
+      - name: patch
+        if: steps.cache-build-result.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          sed -i.bak '/SOVERSION/d' ./cmake/onnxruntime.cmake
+          sed -i.bak '/onnxruntime PROPERTIES VERSION/d' ./cmake/onnxruntime.cmake
+
+          git diff
+
+          sudo apt-get install -y patchelf
+
+      - name: Build onnxruntime ${{ env.ONNXRUNTIME_VERSION }}
+        if: steps.cache-build-result.outputs.cache-hit != 'true'
+        uses: addnab/docker-run-action@v3
+        with:
+            # onnxruntime v1.22.0   GCC version must be greater than or equal to 11.1
+            # https://github.com/pypa/manylinux?tab=readme-ov-file#manylinux_2_28-almalinux-8-based
+            #
+            # https://github.com/pypa/manylinux/issues/1266
+            # gcc 11, with the binutils this image builds alongside it (2.40).
+            # onnxruntime gates the aarch64 +bf16 ISA extension on the
+            # *assembler*, not the compiler; the old Debian 9 binutils 2.28
+            # could not do it, which is why this briefly needed gcc 12. The
+            # base image's own compiler is gcc 6, far too old regardless.
+            image: ghcr.io/csukuangfj/manylinux_2_24-aarch64-gcc11:latest
+            # image: quay.io/pypa/manylinux2014_aarch64 # it has only gcc 10. gcc 11 cannot be installed on it
+            options: |
+              --volume ${{ github.workspace }}/:/shared
+            shell: bash
+            run: |
+              echo "config: ${{ matrix.config }}"
+              uname -a
+              which gcc
+
+              gcc --version
+              which python
+
+              # find /opt -name "python*"
+
+              echo "--------------------"
+              PYBIN_DIR=$(find /opt/_internal -type d -path '*/cpython-3.10.*/bin' -print -quit)
+              echo "PYBIN_DIR: $PYBIN_DIR"
+
+              export PATH=$PYBIN_DIR:$PATH
+              which python3
+              python3 --version
+              # onnxruntime 1.31 needs CMake >= 3.28 but manylinux_2_24 ships
+              # 3.25.0. pip's cmake lands in $PYBIN_DIR/bin, which is first on
+              # PATH, so it wins over the image's /usr/local/bin/cmake.
+              python3 -m pip install ninja cmake
+              cmake --version
+
+              cd /shared
+              ls -lh
+              touch /shared/a.txt
+              mkdir build-shared
+
+              version=${{ env.ONNXRUNTIME_VERSION }}
+              which python
+              # v=$(cat ./VERSION_NUMBER)
+              # if [[ $v == "1.18.0" ]]; then
+              #   echo $version > ./VERSION_NUMBER
+              #   sed -i.bak s/1.18.0/$version/g ./onnxruntime/core/session/onnxruntime_c_api.cc
+              # fi
+
+              # echo "---$version---"
+              # cat ./VERSION_NUMBER
+              # echo "---"
+
+              gcc --version
+              which gcc
+
+              g++ --version
+              which g++
+
+              which python
+
+              build_dir=/shared/build-shared
+
+
+              # Pin the compilers: CMake probes cc/c++ first and those are
+              # the distro gcc 6 in this image -- too old for onnxruntime
+              # (needs >= 11.1 and C++20). The image's gcc is on PATH but
+              # CMake would not pick it.
+              export CC="$(command -v gcc)"
+              export CXX="$(command -v g++)"
+              echo "CC=$CC"
+              echo "CXX=$CXX"
+              "$CC" -dumpversion
+              case "$CC" in
+                /opt/gcc-*) ;;
+                *)
+                  echo "::error::CC=$CC is not the gcc built into this image"
+                  exit 1
+                  ;;
+              esac
+
+              # Fail the step if the build fails. Without this a non-zero exit
+              # from build.py is swallowed and the job only fails later in
+              # Collect results with a confusing 'cannot stat' error.
+              set -e
+
+
+              # -static-libstdc++ so the .so carries its own libstdc++ (no
+              # GLIBCXX requirement on the target). Use the toolchain default
+              # ABI internally; callers use the shared library C API.
+              # Report the actual ABI selected by this image, rather than infer it
+              # from the glibc version or GCC version.
+              g++ -dM -E -x c++ -include string /dev/null | grep "^#define _GLIBCXX_USE_CXX11_ABI "
+
+              python3 tools/ci_build/build.py \
+                --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF \
+                --cmake_extra_defines CMAKE_CXX_FLAGS="-static-libstdc++ -static-libgcc" \
+                --build_dir $build_dir \
+                --cmake_generator 'Ninja' \
+                --config ${{ matrix.config }} \
+                --update \
+                --build \
+                --parallel \
+                --skip_tests \
+                --compile_no_warning_as_error \
+                --build_shared_lib \
+                --skip_submodule_sync \
+                --enable_lto \
+                --allow_running_as_root
+
+              chmod a=rwx build-shared
+              ls -lh build-shared
+              ls -lh build-shared/*
+
+      - name: Collect results
+        if: steps.cache-build-result.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          build_dir=./build-shared
+          config=${{ matrix.config }}
+          version=${{ env.ONNXRUNTIME_VERSION }}
+
+          sudo chown -R runner $build_dir
+          ls -lh $build_dir
+
+          artifact=onnxruntime-linux-${{ matrix.arch }}-glibc2_24-$config-$version
+
+          tag=$(git rev-parse HEAD)
+          echo "tag: $tag"
+
+          pushd ./tools/ci_build/github/linux
+          rm copy_strip_binary.sh
+          wget https://github.com/microsoft/onnxruntime/raw/v1.18.1/tools/ci_build/github/linux/copy_strip_binary.sh
+          chmod +x copy_strip_binary.sh
+          ls -lh
+          popd
+
+          ./tools/ci_build/github/linux/copy_strip_binary.sh \
+            -r $build_dir \
+            -a $artifact \
+            -c $config \
+            -l libonnxruntime.so \
+            -s $PWD/ \
+            -t "$(git rev-parse HEAD)"
+
+          mv $build_dir/$artifact ./
+          tree ./$artifact
+
+          # ldd ./$artifact/lib/libonnxruntime.so
+          readelf -d ./$artifact/lib/libonnxruntime.so
+
+          patchelf --set-soname libonnxruntime.so ./$artifact/lib/libonnxruntime.so
+
+          # ldd ./$artifact/lib/libonnxruntime.so
+          readelf -d ./$artifact/lib/libonnxruntime.so
+
+          strings  ./$artifact/lib/libonnxruntime.so | grep "^GLIBC_"
+
+          zip -r ${artifact}.zip ./$artifact
+
+      # The cache restores the artifact directory, but only Collect results
+      # makes the zip -- and that needs the checkout and build tree, so it is
+      # skipped on a cache hit. Zip here so there is always something to upload.
+      - name: Zip the artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact=onnxruntime-linux-${{ matrix.arch }}-glibc2_24-${{ matrix.config }}-${{ env.ONNXRUNTIME_VERSION }}
+          if [ -f "$artifact.zip" ]; then
+            echo "already zipped: $artifact.zip"
+          else
+            zip -r "$artifact.zip" "./$artifact"
+          fi
+          ls -lh "$artifact.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: onnxruntime-linux-${{ matrix.arch }}-glibc2_24-${{ matrix.config }}-${{ env.ONNXRUNTIME_VERSION }}
+          path: onnxruntime-linux-${{ matrix.arch }}-glibc2_24-${{ matrix.config }}-${{ env.ONNXRUNTIME_VERSION }}.zip
+
+  test:
+    name: test ${{ matrix.config }}
+    needs: aarch64-shared-224
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04-arm]
+        arch: [aarch64]
+        config: ['Debug', 'MinSizeRel', 'Release', 'RelWithDebInfo']
+        # config: ['MinSizeRel', 'Release']
+        # config: ['Release']
+    steps:
+      # This repo's tests/, unlike the build job which checks out
+      # microsoft/onnxruntime to compile it.
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      - name: Download the artifact the build job made
+        uses: actions/download-artifact@v4
+        with:
+          name: onnxruntime-linux-${{ matrix.arch }}-glibc2_24-${{ matrix.config }}-${{ env.ONNXRUNTIME_VERSION }}
+          path: .
+
+      # Test inside the manylinux *base* image, i.e. the actual old distro the
+      # artifact promises to support. Running it on the ubuntu runner would only
+      # prove it works on ubuntu.
+      - name: Test it on the target distro
+        uses: addnab/docker-run-action@v3
+        with:
+            image: quay.io/pypa/manylinux_2_24_aarch64
+            options: |
+              --volume ${{ github.workspace }}:/shared
+            shell: bash
+            run: |
+              set -euo pipefail
+              cd /shared
+              unzip -q -o ./*.zip
+              ./tests/test-artifact.sh
+
+      - name: Upload v${{ env.ONNXRUNTIME_VERSION }}
+        uses: svenstaro/upload-release-action@v2
+        with:
+          file_glob: true
+          file: "./*.zip"
+          overwrite: true
+          tag: v${{ env.ONNXRUNTIME_VERSION }}
+
+      - name: Publish to huggingface
+        if: github.repository_owner == 'csukuangfj'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        uses: nick-fields/retry@v3
+        with:
+          max_attempts: 20
+          timeout_seconds: 200
+          shell: bash
+          command: |
+            set -e
+            git config --global user.email "csukuangfj@gmail.com"
+            git config --global user.name "Fangjun Kuang"
+            export GIT_CLONE_PROTECTION_ACTIVE=false
+            rm -rf huggingface
+            GIT_LFS_SKIP_SMUDGE=1 git clone https://csukuangfj2:$HF_TOKEN@huggingface.co/csukuangfj2/onnxruntime-libs huggingface
+            cd huggingface
+            mkdir -p ${{ env.ONNXRUNTIME_VERSION }}
+            cp -v ../*.zip ${{ env.ONNXRUNTIME_VERSION }}
+            git status
+            git lfs track "*.zip"
+            git add .
+            git commit -m "upload tested linux shared artifacts"
+            git push https://csukuangfj2:$HF_TOKEN@huggingface.co/csukuangfj2/onnxruntime-libs main

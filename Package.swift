@@ -1,4 +1,9 @@
 // swift-tools-version: 5.9
+//
+// The xcframeworks are built with --no_telemetry (no 1DS telemetry SDK), so
+// they have no transitive libz / libsqlite3 dependency. Consumers need no
+// extra linkerSettings on their own executable targets.
+//
 import PackageDescription
 
 let package = Package(
