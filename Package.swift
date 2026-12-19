@@ -30,35 +30,35 @@ let package = Package(
         // --- Static binary targets (one per platform) ---
         .binaryTarget(
             name: "OnnxruntimeMacOS",
-            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-macos-static-xcframework-1.28.2.xcframework.zip",
-            checksum: "cb0b0bec912c77229517c463e28a3fac9674c521f9599919efff1ef2b42f3da0"
+            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-macos-static-xcframework-1.32.0.xcframework.zip",
+            checksum: "878e7d1564abd521ef3354090d391de0843a0a9eb3a71a2618305b7edf121bdf"
         ),
         .binaryTarget(
             name: "OnnxruntimeIOS",
-            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-ios-static-xcframework-1.28.2.xcframework.zip",
-            checksum: "2c2299acbb461d26d4bac4bc85985d40e7c7177ed6072703ae0846d88b0b4599"
+            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-ios-static-xcframework-1.32.0.xcframework.zip",
+            checksum: "2fd99488c8033955795fd5b8785cd7308486fdbff7ec304685e8fe2b83137172"
         ),
         .binaryTarget(
             name: "OnnxruntimeVisionOS",
-            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-visionos-static-xcframework-1.28.2.xcframework.zip",
-            checksum: "0961770125a898ea5ee88b288ba8e63dc0b4dac069aeb7e2405e218b66dae1d7"
+            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-visionos-static-xcframework-1.32.0.xcframework.zip",
+            checksum: "6dcbedad76fc68a9242e940b6e4db48c6c9443821f7ad661b8c62e11c73d9b03"
         ),
 
         // --- Shared binary targets (one per platform) ---
         .binaryTarget(
             name: "OnnxruntimeMacOSShared",
-            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-macos-shared-xcframework-1.28.2.xcframework.zip",
-            checksum: "99a47f4d3e24a2f6e9ab1231692e96093297dd5d8e7f47c86ed4efc9554438d7"
+            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-macos-shared-xcframework-1.32.0.xcframework.zip",
+            checksum: "c90fe5f6e7efcd509ebbaf814171806f7ba8046be2f99e86059b6d0ce0affe0e"
         ),
         .binaryTarget(
             name: "OnnxruntimeIOSShared",
-            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-ios-shared-xcframework-1.28.2.xcframework.zip",
-            checksum: "d955b44322de53cc0be60e4939c89e46c2ba9dc0e9eef7f25ec8c73427ac6546"
+            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-ios-shared-xcframework-1.32.0.xcframework.zip",
+            checksum: "c52839b1ab620fab39b62cc11ca0b462c2d890ed91cfc1a451407c85d0727690"
         ),
         .binaryTarget(
             name: "OnnxruntimeVisionOSShared",
-            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-visionos-shared-xcframework-1.28.2.xcframework.zip",
-            checksum: "f5445a78438b0ee82eedd1beb2ce82f4ba77bcef10ffa38f5fed6b8b154e3def"
+            url: "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-visionos-shared-xcframework-1.32.0.xcframework.zip",
+            checksum: "45b2d6dec861fb78820c3afcf2bc19b02739ff0445167eb22f52339fe0cf1b88"
         ),
 
         // --- Static wrapper (default) ---
