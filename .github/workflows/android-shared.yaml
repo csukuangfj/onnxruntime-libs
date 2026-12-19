@@ -3,7 +3,7 @@ name: android-shared
 on:
   push:
     branches:
-      - release-v1.32.0-2
+      - release-v1.32.0
   workflow_dispatch:
     inputs:
       version:
@@ -178,21 +178,22 @@ jobs:
       - name: Download android onnxruntime lib
         shell: bash
         run: |
+          set -euo pipefail
           version=${{ env.ONNXRUNTIME_VERSION }}
           d=onnxruntime-android-$version
-          wget -q https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$version/$d.aar || \
-          wget -q https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.26.0/onnxruntime-android-1.26.0.aar
-          ls -lh *.aar
-
-          if [ -f onnxruntime-android-1.26.0.aar ]; then
-            mv -v onnxruntime-android-1.26.0.aar $d.aar
+          aar=$PWD/$d.aar
+          if ! curl --fail --location --retry 3 --output "$aar" \
+            "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$version/$d.aar"; then
+            curl --fail --location --retry 3 --output "$aar" \
+              "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.26.0/onnxruntime-android-1.26.0.aar"
           fi
+          test -s "$aar"
+          unzip -t "$aar"
 
-          ls -lh *.aar
-
-          mkdir $d
-          pushd $d
-          unzip ../$d.aar
+          mkdir -p "$d"
+          unzip -q "$aar" -d "$d"
+          rm -f "$aar"
+          cd "$d"
           ls -lh
 
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
@@ -204,13 +205,12 @@ jobs:
             ls -l ./jni/$abi/
           done
 
-          zip -r ../${d}.zip ./
-
-          popd
+          cd ..
+          rm -f "$d.zip"
+          zip -q -r "$d.zip" "$d"
 
           ls -lh
-
-          unzip -l ./${d}.zip
+          unzip -t "$d.zip"
 
       - name: Upload v${{ env.ONNXRUNTIME_VERSION }}
         uses: svenstaro/upload-release-action@v2

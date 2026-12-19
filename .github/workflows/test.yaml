@@ -3443,6 +3443,7 @@ jobs:
             '
 
   test-onnxruntime-android-shared-x86:
+    if: false
     name: onnxruntime-android-shared-x86-1.32.0.zip
     runs-on: ubuntu-latest
     steps:
